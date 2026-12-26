@@ -16,7 +16,7 @@ jobs:
         run: |
           sudo -i <<EOF
           apt update -y
-          apt upgrade
+          apt upgrade -y
           EOF
           
       - name: 更改系统语言(中文)
