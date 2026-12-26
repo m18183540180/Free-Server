@@ -55,18 +55,33 @@ jobs:
           bash -c "$(curl -sSL https://resource.fit2cloud.com/1panel/package/v2/quick_start.sh)"
           EOF
 
-      - name: 连接Cloudflared隧道
-        env:
-          UBUNTU_KEY: ${{ secrets.UBUNTU_KEY }}
+      - name: 启动 Cloudflared 临时隧道
         run: |
-          sudo cloudflared service install "${{ secrets.UBUNTU_KEY }}"
+          set -euo pipefail
+          sudo nohup cloudflared tunnel --url http://localhost:12345 --no-autoupdate > /tmp/cf.log 2>&1 &
+          echo $! > /tmp/cf.pid
+
+          URL=""
+          for i in $(seq 1 20); do
+            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/cf.log | head -1 || true)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          if [ -z "$URL" ]; then
+            echo "临时隧道启动失败，日志如下："
+            sudo cat /tmp/cf.log
+            exit 1
+          fi
+
+          echo "TUNNEL_URL=${URL}" >> "$GITHUB_ENV"
+          echo "临时隧道地址: ${URL}"
 
       - name: 展示信息
         run: |
           PUBLIC_IP=$(curl -s --max-time 10 ifconfig.me)
           echo "PUBLIC_IP=${PUBLIC_IP}" >> $GITHUB_ENV
           echo "虚拟机公网IP: ${PUBLIC_IP}"
-          echo "1Panel面板网址:"
+          echo "1Panel面板网址:${TUNNEL_URL}/1panel:"
           echo "1Panel面板信息"
           echo "用户名:admin"
           echo "用户名:admin"
